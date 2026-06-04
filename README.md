@@ -1,4 +1,4 @@
-# Hepbian Network — Architecture Comparison Project
+# Morphological Co-Evolution in Predator–Prey Agents
 
 CS765 *Modelling Minds*. Comparative study of neural controllers under
 competitive predator-prey co-evolution with parameterised evolved morphology:
@@ -408,7 +408,7 @@ Post-hoc, runs on saved champion genomes. Produces:
 ## File map
 
 ```
-hepbian network v2/
+cs765-memory-substrates/
 ├── README.md                       this document
 ├── preliminary_report_v3.docx      original prelim report (unchanged)
 │
