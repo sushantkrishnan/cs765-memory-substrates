@@ -116,6 +116,10 @@ Under competitive predator–prey co-evolution, three very different memory subs
 
 **Xander Barber (Simulation & infrastructure).** I built the arena physics, the morphological trait system, and the multiprocessing that ran a 200-generation evolution in about three minutes. The infrastructure held up and let everyone iterate quickly. But the environment is exactly where the science bottlenecked: partial vision made the prey reactive, the arena was small enough that the chase became hide-and-seek rather than pursuit–evasion, and we never found the configuration that yields a rich arms race. I learned that in embodied co-evolution, designing the world is the hard part.
 
+## Code and demonstration
+
+All source code, the analysis pipeline, and this report are available at <https://github.com/sushantkrishnan/cs765-memory-substrates>. An animated **video demonstration** of the evolved predator–prey agents in operation is embedded in the repository's README on GitHub.
+
 ## References
 
 Anderson, M. J. (2001). A new method for non-parametric multivariate analysis of variance. *Austral Ecology, 26*(1), 32–46.
