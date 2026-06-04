@@ -49,3 +49,6 @@ transcript_cleaned.docx
 
 # ── Submission-only copy of the report (contains student IDs / PII) — kept out of the public repo.
 report/final_report_submission.tex
+
+# ── Individual group-project reflections (personal) — kept out of the public repo.
+reflections.md
