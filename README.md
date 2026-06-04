@@ -144,6 +144,35 @@ python3 analysis_trajectory.py --observability partial \
 
 Outputs land in `./results_v4_headline/analysis/partial/`.
 
+### Step 3b — late-window champions (the corrected report headline)
+
+`analysis.py` evaluates each run's *saved* champion (best-fitness-ever). In
+co-evolution that biases the **prey** toward its near-random gen-0 genome (prey
+score highest when predators are still random — 79/80 saved prey champions come
+from generation ≤ 9). Re-select the **best of the final generation** instead,
+then re-run the identical analysis:
+
+```bash
+# Reconstruct late-window champions from the headline population snapshots
+python3 extract_late_window.py \
+    --results-root ./results_v4_headline --out-root ./results_v4_latewin
+
+# Same env vars + --max-steps as training, or ESN is scored on the wrong reservoir
+PP_RANDOMIZE_OBSTACLES=1 PP_STAT_BUDGET=2.5 \
+PP_SENSOR_FLIP_STEP=300 PP_SENSOR_FLIP_RAMP=80 \
+python3 analysis.py --observability partial \
+    --results-root ./results_v4_latewin --max-steps 600
+
+# Robustness: morphology PERMANOVA across several late-window generations
+PP_STAT_BUDGET=2.5 python3 late_window_robustness.py \
+    --results-root ./results_v4_headline
+```
+
+Capture falls to ~0.18 (the genuine, prey-favoured arms race), **prey morphology
+now separates by substrate** (BH-adj p≈0.02, robust across late windows; masked
+under saved champions at p=0.77), and the saved-champion "straighter-ESN"
+kinematic result dissolves. See final report §4.4.
+
 ### Step 4 (optional) — body-noise follow-up (≈ 13 h)
 
 Tests whether the MLP's apparent partial-mode performance is propped up by

@@ -164,21 +164,31 @@ def render(data, controller, out_path):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--controller", default='esn',
-                        choices=['hebbian', 'esn', 'mlp'])
+                        choices=['hebbian', 'esn', 'mlp', 'mod_hebbian'])
     parser.add_argument("--replicate",  type=int, default=0)
     parser.add_argument("--seed",       type=int, default=1000)
     parser.add_argument("--steps",      type=int, default=300)
+    parser.add_argument("--results-root", default="./results",
+                        help="root holding <controller>_partial_rep<N>/ (e.g. "
+                             "./results_v4_latewin for the late-window champions)")
     parser.add_argument("--out",        default=None)
     args = parser.parse_args()
 
-    run_dir = f"./results/{args.controller}_partial_rep{args.replicate}"
+    run_dir = os.path.join(args.results_root,
+                           f"{args.controller}_partial_rep{args.replicate}")
     pred_g  = np.load(os.path.join(run_dir, "pred_champion.npy"))
     prey_g  = np.load(os.path.join(run_dir, "prey_champion.npy"))
 
+    # Reservoir seed must match training (paired-seed protocol: 1000 + rep), or
+    # an ESN champion runs against the wrong reservoir. Ignored by hebbian/mlp.
+    rseed = 1000 + args.replicate
+
     # Try multiple seeds until we find a frame with a real occlusion event
     np.random.seed(args.seed)
-    pred = Agent(pred_g, 'predator', args.controller, observability='partial')
-    prey = Agent(prey_g, 'prey',     args.controller, observability='partial')
+    pred = Agent(pred_g, 'predator', args.controller, observability='partial',
+                 replicate_seed=rseed)
+    prey = Agent(prey_g, 'prey',     args.controller, observability='partial',
+                 replicate_seed=rseed)
 
     data = find_occlusion_frame(pred, prey, n_steps=args.steps)
 
@@ -187,8 +197,10 @@ def main():
     while data['chosen_step'] is None and tries < 8:
         tries += 1
         np.random.seed(args.seed + tries)
-        pred = Agent(pred_g, 'predator', args.controller, observability='partial')
-        prey = Agent(prey_g, 'prey',     args.controller, observability='partial')
+        pred = Agent(pred_g, 'predator', args.controller, observability='partial',
+                     replicate_seed=rseed)
+        prey = Agent(prey_g, 'prey',     args.controller, observability='partial',
+                     replicate_seed=rseed)
         data = find_occlusion_frame(pred, prey, n_steps=args.steps)
 
     out_path = args.out or "./results/analysis/partial/occlusion_bridging.png"
