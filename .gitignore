@@ -1,0 +1,48 @@
+# ── Experimental data (large; regenerate with the sweep commands in README.md / CLAUDE.md) ──
+results_*/
+*.npy
+*.npz
+*.tfevents*
+events.out.tfevents*
+
+# ── Rendered / build artifacts (regenerable from source) ──
+*.gif
+*.html
+*.zip
+
+# ── Python ──
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# ── LaTeX build artifacts (the .tex/.bib/figures are the source; PDF may be committed) ──
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.log
+*.out
+*.run.xml
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+*.toc
+
+# ── OS / editor ──
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# ── Claude Code local settings ──
+.claude/settings.local.json
+
+# ── Sensitive: live Q&A transcript (captures the professor & classmates) — excluded by default.
+#    Remove this line only if you intend to publish it (prefer a private repo if so).
+transcript_cleaned.docx
+
+# ── Submission-only copy of the report (contains student IDs / PII) — kept out of the public repo.
+report/final_report_submission.tex

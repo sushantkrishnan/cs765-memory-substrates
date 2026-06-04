@@ -1,0 +1,214 @@
+\documentclass[11pt]{article}
+
+% ---- packages ----
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{csquotes}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, linkcolor=black, citecolor=blue!50!black, urlcolor=blue!50!black}
+
+% ---- APA bibliography (biblatex + biber; compiles on Overleaf out of the box) ----
+\usepackage[style=apa, backend=biber]{biblatex}
+\addbibresource{references.bib}
+
+\graphicspath{{figures/}}
+\captionsetup{font=small, labelfont=bf}
+\setlength{\parskip}{4pt}
+
+% ---- title ----
+\title{\textbf{Morphological Co-Evolution in Predator--Prey Agents}\\[2pt]
+\large A Comparative Study of Neural Memory Substrates}
+\author{Sushant Krishnan \and Zijun Wang \and Aabhas Girish Janbanbhu \and Zhenyu Luo \and Xander Barber\thanks{COMPSCI 765 --- Final Report. Student IDs are omitted from the public repository; see the submitted version (\texttt{final\_report\_submission.tex}).}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent We co-evolve the bodies and brains of predator and prey agents in a 2D arena and ask whether the \emph{kind} of within-lifetime memory a controller uses shapes the morphology and behaviour that evolution discovers. Three substrates compete under identical selection: a memoryless feedforward network (MLP, our control), a Hebbian-plastic network, and an echo-state reservoir; a reward-modulated Hebbian variant is examined separately. Across 20 replicates per substrate we find that \textbf{performance converges} --- all substrates reach statistically indistinguishable capture rates --- yet \textbf{evolved morphology and spacing behaviour diverge} by substrate, and lesioning the memory collapses performance to the random-policy floor. A confound in how co-evolutionary ``champions'' are selected initially masked the morphological signal and produced a spurious kinematic one; finding and correcting it is among our central contributions. The work is as much a pilot study in controlling co-evolutionary confounds as a comparison of substrates.
+\end{abstract}
+
+\section{Introduction \& Background}
+
+A foundational question in embodied AI is whether adaptive behaviour must be explicitly designed or can emerge from the interaction of simple rules, bodies, and environments. Two threads from CS765 meet here: \emph{embodied and situated cognition}, which holds that intelligence is inseparable from the body and world it acts in \parencite{braitenberg1984, brooks1991}, and \emph{competitive co-evolution}, in which strategic complexity emerges from the fitness landscape rather than being specified by a designer \parencite{sims1994b}. The predator--prey arms race is the canonical driver of such complexity in nature, having shaped nervous systems, sensors, and locomotion across hundreds of millions of years \parencite{dawkins1979}.
+
+Following \textcite{sims1994b}, we co-evolve body and controller under competitive pressure. Unlike Sims, we fix gross body topology and evolve a handful of continuous morphological traits \emph{alongside} the neural controller --- keeping evolution tractable while preserving the body--brain interdependence that is the point of the exercise.
+
+Our experimental variable is the controller's \textbf{memory substrate}. An MLP is purely reactive --- no memory --- and serves as a control. A \textbf{Hebbian} network adapts its own synapses within a trial via an evolved learning rule \parencite{hebb1949}. An \textbf{echo-state network} \parencite{jaeger2001} holds recent history in a fixed random recurrent reservoir and evolves only the readout; its dynamics are richest near the edge of chaos \parencite{legenstein2007}. Synaptic plasticity and reservoir state are fundamentally different memory substrates, which lets us ask one question two ways: \emph{does memory matter at all} (MLP vs.\ the rest), and \emph{does the kind of memory matter} (Hebbian vs.\ ESN)? Because memory is only useful when information must be carried across time, we test under \textbf{partial observability}: the opponent is occluded beyond a visibility radius or behind cover, so tracking it demands memory.
+
+\paragraph{Research question.} Under competitive predator--prey co-evolution, do different within-lifetime memory substrates select for different morphological niches and behavioural repertoires?
+
+\section{Changes Since the Preliminary Report}
+
+Our preliminary report proposed a two-condition study (Hebbian vs.\ ESN) wrapped in a Gymnasium interface with a PPO head-to-head as a stretch goal. The design changed substantially as we engaged with the problem --- the brief anticipates this, and each change was driven by a confound we had not foreseen at planning time.
+
+\begin{itemize}
+  \item \textbf{Added a memoryless MLP control} --- the most important change. Without it we could compare two memory \emph{types} but could not say whether memory mattered \emph{at all}. We later added a reward-modulated Hebbian variant as a fourth substrate.
+  \item \textbf{Added partial observability.} The prelim's agents would have had no functional use for memory under full vision; occlusion is what makes the memory question meaningful.
+  \item \textbf{Removed the Gymnasium wrapper and dropped the PPO stretch goal.} Maintaining two synchronised physics paths was an error-prone correctness hazard for no benefit once PPO was cut. The study now runs on a single physics implementation.
+  \item \textbf{Added balance mechanisms} --- a predator speed handicap, stamina, obstacles, and a ``stat budget.'' Symmetric agents in a walled arena saturate capture rate and starve the prey of a fitness gradient (coevolutionary disengagement).
+  \item \textbf{Scaled up} from a planned 5 replicates to 20, and replaced the planned Mann--Whitney-and-scatterplot analysis with multivariate PERMANOVA \parencite{anderson2001} and causal lesions.
+\end{itemize}
+
+\section{System \& Implementation}
+
+\paragraph{Stack.} The simulation, both neural controllers, and the analysis are pure Python. Networks are implemented from scratch in NumPy for full parameter control; evolutionary search uses DEAP's CMA-ES \parencite{hansen2001, fortin2012} with a hall-of-fame archive; the creature visualiser uses Matplotlib, and training logs to TensorBoard. Multiprocessing brings a 200-generation run to roughly three minutes on an M4 Pro.
+
+\paragraph{Genome.} Each agent is a flat float vector: \textbf{five body genes} followed by the controller's network genes. The body genes are sigmoid-squashed into five bounded traits --- \texttt{speed\_mult}, \texttt{turn\_mult}, \texttt{sensor\_range}, \texttt{body\_size}, \texttt{catch\_radius} --- with a size penalty (bigger bodies turn and accelerate worse) that forces genuine trade-offs. Critically, \textbf{all controllers' genomes are padded to a common length of 222}, so every substrate poses CMA-ES an identically-sized search problem (network genes: Hebbian 152, modulated-Hebbian 153, ESN 217, MLP 162). Without this, ``memory type'' would be confounded with ``search difficulty.''
+
+\paragraph{Substrates.} Each maps 7 sensors to 2 motor outputs (turn, speed) --- a Braitenberg-vehicle coupling of senses to wheels (Figure~\ref{fig:wiring}).
+\begin{itemize}
+  \item \textbf{MLP} --- a $7\to16\to2$ feedforward network. Output depends only on the current sensors.
+  \item \textbf{Hebbian} --- the same shape (10 hidden), but the input-layer weights \emph{change during the trial} by an evolved per-layer rule
+  \begin{equation}
+    \Delta w = \eta \,\bigl(A\cdot\text{pre}\cdot\text{post} + B\cdot\text{pre} + C\cdot\text{post} + D\bigr).
+  \end{equation}
+  Evolution sets $(A,B,C,D,\eta)$ per layer rather than per synapse, so it selects a \emph{learning strategy}, not a fixed wiring.
+  \item \textbf{ESN} --- a fixed sparse random reservoir of 100 leaky neurons projects the input into a high-dimensional state; only the $100\to2$ readout and the reservoir's spectral radius (its dynamical regime) are evolved. The reservoir is \textbf{re-seeded per replicate} so each ESN evolves its readout against its own reservoir --- a fairness fix.
+\end{itemize}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{controllers_wiring.png}
+  \caption{The three memory substrates as Braitenberg-style sensorimotor loops: the same seven sensors feed each network, and each drives the same two ``wheels'' (turn, speed). Only the wiring in between differs --- the MLP is purely reactive, the Hebbian network rewires its input weights within a trial, and the ESN circulates recent activity in a fixed recurrent reservoir.}
+  \label{fig:wiring}
+\end{figure}
+
+\paragraph{Sensors and task.} Each tick the controller reads \texttt{[distance, bearing (sin, cos), N/S wall, E/W wall, own speed, stamina]}. Under partial observability an occluded opponent saturates \texttt{distance} to $1.0$ and zeroes the bearing --- the gap memory must bridge. Fitness is \textbf{shaped and continuous}: a predator scores for capture (graded by how quickly) plus partial credit for closest approach; the prey mirrors this for escape and separation. Shaping replaced an earlier binary ``caught/not-caught'' fitness whose one-unit cliff, we found, manufactured spurious regime effects.
+
+\paragraph{Co-evolution.} Separate predator and prey populations evolve simultaneously; each is evaluated against a pool drawn from current opponents plus a hall-of-fame of past champions, which prevents the cycling pathology \parencite{rosin1997}. A paired-seed protocol gives replicate $k$ the same seed across all substrates, enabling paired statistical tests.
+
+\paragraph{Visualiser.} A delivered prelim promise: the visualiser renders any genome as a labelled creature and stitches per-generation champions into an evolution montage (Figure~\ref{fig:montage}), making the abstract genome legible for teaching.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{evolution_montage.png}
+  \caption{Evolution montage from the creature visualiser: one lineage's champion body plan across generations. The visualiser renders any genome directly, making the abstract gene vector legible as a creature.}
+  \label{fig:montage}
+\end{figure}
+
+\section{Evaluation \& Results}
+
+\subsection{Evaluation against our plan}
+\textbf{Milestone~1} (pipeline verification --- fitness improves, visualiser renders genomes) was met early. \textbf{Milestone~2} (Hebbian and ESN, multiple replicates, with catch rate, time-to-catch, morphology, memory-utilisation, and a cross-architecture tournament, reported with effect-size-aware tests) was met \emph{and exceeded}: we ran four substrates at $n=20$, added causal lesions and multivariate PERMANOVA, and re-ran the entire pipeline under two champion-selection protocols (\S\ref{sec:confound}). The \textbf{PPO stretch goal} was cut with the Gymnasium wrapper; in its place we ran MAP-Elites \parencite{mouret2015} as a second optimiser to check results were not a CMA-ES artifact. All numbers below are partial-observability, $n=20$.
+
+\subsection{Performance converges}
+Our first-pass analysis evaluated each run's \textbf{saved champion} --- the highest-fitness individual seen in any generation. On capture rate the substrates were statistically indistinguishable: ESN $0.85$, Hebbian $0.83$, MLP $0.87$ (every pairwise Mann--Whitney n.s.\ after Benjamini--Hochberg correction); the modulated-Hebbian variant was slightly higher at $0.93$. The memoryless MLP was no worse than the memory substrates (Figure~\ref{fig:catch}, light bars).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.82\linewidth]{catch_rate_compare.png}
+  \caption{Predator capture rate by substrate under the two champion-selection protocols (mean $\pm$ SEM, $n=20$). Within each protocol the four substrates are statistically indistinguishable. The saved ``best-fitness-ever'' champion (light) yields a predator-dominated $\sim$0.87; the late-window champion (dark), where both populations are fully evolved, reveals a prey-favoured $\sim$0.18.}
+  \label{fig:catch}
+\end{figure}
+
+\subsection{Memory is causally load-bearing}
+MLP parity could mean memory is simply unused. It is not. \textbf{Lesioning} memory mid-trial --- freezing the Hebbian weights, scrambling the ESN reservoir, while leaving the evolved weights in place --- collapsed capture rate from $0.83$ to $0.09$ (Hebbian) and $0.85$ to $0.03$ (ESN), down to the random-policy floor (Figure~\ref{fig:lesion}). A frozen Hebbian is, structurally, just an MLP with evolved weights --- and an MLP scores $0.87$ --- so the frozen network \emph{could} have scored $0.87$ and instead scored $0.09$. Evolution built these policies to \emph{depend on} the memory even though a memoryless solution existed. Memory is \emph{used} but not \emph{required} by the task.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.82\linewidth]{lesion.png}
+  \caption{Lesion analysis (late-window champions). Disabling the memory mid-trial --- freezing Hebbian plasticity or scrambling the ESN reservoir, with all evolved weights retained --- collapses capture rate to the random-policy floor. The memory is causally exploited by the evolved policy.}
+  \label{fig:lesion}
+\end{figure}
+
+\subsection{A confound in champion selection --- and what correcting it revealed}
+\label{sec:confound}
+The ``saved champion'' is the argmax-fitness individual across all 200 generations, computed identically for predator and prey. In co-evolution \textbf{fitness is relative to the current opponent}, so this is unreliable: an individual scores highest against the \emph{weakest} opponents. This bites hard on the prey. Prey fitness peaks at the \emph{very start} of evolution, when predators are random and cannot catch anything (Figure~\ref{fig:fitgen}); across all 80 runs the saved prey ``champion'' came from \textbf{generation $\le 9$ (median generation 1)} --- essentially an unevolved genome. The headline $0.87$ capture rate was therefore an \emph{evolved predator hunting a near-random prey}, not ``best versus best.''
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.82\linewidth]{fitness_vs_gen.png}
+  \caption{Best fitness in each population versus generation (mean of 80 runs). Because fitness is relative to the current opponent, prey fitness is \emph{highest at generation 0}, when predators are random and escape is trivial. ``Best-fitness-ever'' champion selection therefore reaches back and picks a near-unevolved prey, while the predator champion is genuinely evolved.}
+  \label{fig:fitgen}
+\end{figure}
+
+We re-ran the entire pipeline with \textbf{late-window champions}: the best individual of the \emph{final} generation, where both populations are fully evolved. The picture changed materially (Table~\ref{tab:compare}).
+
+\begin{itemize}
+  \item \textbf{Capture rate fell to $\sim$0.18} for every substrate (all pairwise n.s., $\text{BH}>0.93$). The genuine arms race is \textbf{prey-favoured} --- prey escape $\sim$80\% of the time --- and the performance convergence is, if anything, \emph{tighter} than before.
+  \item \textbf{The lesion result held}: disabling memory dropped capture to the random floor.
+  \item \textbf{Prey morphology, null under saved champions} (PERMANOVA $p=0.77$), \textbf{now separates significantly by substrate} ($p=0.001$--$0.016$), robust across five definitions of ``late window.'' The gen-0 prey were near-identical random genomes with no morphology to separate; evolved prey carry substrate-dependent body plans. The confound had \emph{masked} the signal (Figure~\ref{fig:morph}).
+  \item A \textbf{behavioural PERMANOVA strengthened markedly} (pseudo-$F$ $2.5\to5.9$; BH $0.033\to0.003$), driven by spacing: Hebbian prey hold a larger mean separation ($\approx$195 units) than MLP prey ($\approx$143).
+  \item Conversely, an \textbf{apparent kinematic result vanished.} Under saved champions, ESN prey moved in significantly straighter paths than Hebbian ($0.45$ vs.\ $0.25$, $\text{BH}=0.004$); under evolved prey the two are indistinguishable ($0.196$ vs.\ $0.187$, $\text{BH}=0.58$; Figure~\ref{fig:kin}). The ``straighter ESN'' was an artifact of near-random reservoir dynamics, not evolved evasion. We report it as a corrected non-result.
+\end{itemize}
+
+We robustness-checked the morphology claim across five late-window definitions: prey separation is significant at \emph{every} window, but the \emph{predator}-morphology signal was significant only at the exact final generation and not at neighbouring windows --- so we do \textbf{not} claim predator-morphology divergence.
+
+\begin{table}[t]
+  \centering
+  \caption{How the headline metrics change when champions are selected from the final generation rather than by best-fitness-ever. The substrate comparison (convergent capture, divergent prey morphology) is the corrected reading; one kinematic result is retracted.}
+  \label{tab:compare}
+  \small
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    \textbf{Metric} & \textbf{Saved champion} & \textbf{Late-window champion} \\
+    \midrule
+    Capture rate (ESN / Heb / MLP)      & 0.85 / 0.83 / 0.87        & 0.18 / 0.19 / 0.19 \\
+    Prey morphology (PERMANOVA $p$)     & 0.77 \,(null)             & 0.001--0.016 \,(sig., robust) \\
+    Behaviour PERMANOVA (BH $p$)        & 0.033                     & 0.003 \\
+    ESN vs.\ Hebbian straightness (BH)  & 0.004 \,(sig.)            & 0.58 \,(n.s.) \\
+    Hebbian lesion (intact $\to$ off)   & $0.83 \to 0.09$           & $0.19 \to 0.01$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.7\linewidth]{trait_pca_prey.png}
+  \caption{Principal-component projection of evolved \emph{prey} morphology (late-window champions). The substrate groups separate (PERMANOVA $p=0.001$--$0.016$, robust across window definitions) --- a signal the gen-0 ``champions'' had masked.}
+  \label{fig:morph}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.82\linewidth]{kinematics.png}
+  \caption{Prey kinematic features (late-window champions). With genuinely evolved prey, path straightness no longer separates ESN from Hebbian (BH $=0.58$); the earlier significant result was an artifact of near-random reservoir dynamics.}
+  \label{fig:kin}
+\end{figure}
+
+\subsection{Convergent performance, divergent form}
+Two further checks were stable across both protocols. A mid-trial \textbf{opponent-identity swap} barely changed performance ($\Delta\approx0$), so the memory bridges \emph{occlusion} rather than modelling a specific opponent. A \textbf{body-vs-controller} ablation showed the controller carries most of the policy under saved champions, though body and controller mattered about \emph{equally} once prey were evolved --- consistent with morphology now carrying real signal. Finally, the \textbf{modulated-Hebbian} variant decomposed cleanly: freezing its plasticity barely hurt, but forcing its gate fully open collapsed it --- it evolved to use plasticity \emph{sparingly}, the opposite of plain Hebbian, which depends on plasticity entirely.
+
+\textbf{Corrected synthesis:} distinct memory substrates reach the same (prey-favoured) performance, but get there with significantly different bodies and spacing behaviour, and the memory they carry is causally load-bearing.
+
+\section{Discussion: Significance \& Limitations}
+
+\paragraph{Significance.} The result lands between the two positions the prelim set up. We hypothesised either convergence on a common body plan \emph{or} substrate-constrained morphological niches; we found \emph{both, on different axes}: the capacity to catch converges, but evolved morphology and spacing behaviour diverge by substrate. That is a modest but genuine vindication of the embodied-cognition premise \parencite{brooks1991, sims1994b} --- the brain's substrate leaves a fingerprint on the body even when it does not change the score. The most transferable contribution, though, is \textbf{methodological}. Three confounds each individually flipped a ``finding'': a binary fitness cliff manufactured a spurious Hebbian ``disengagement'' regime; a shared reservoir understated ESN variance; and argmax-over-generations champion selection both masked the real morphology signal \emph{and} produced a spurious kinematic one. Each is a generic co-evolution pitfall, and the late-window champion protocol is a simple, reusable fix.
+
+\paragraph{Limitations.} This is a pilot study, and several limitations are structural.
+\begin{itemize}
+  \item \textbf{The task under-tests the \emph{kind} of memory.} It only requires bridging brief occlusions, which plasticity, a reservoir, or even the body's own momentum can all do --- so there is little pressure to separate the substrates, consistent with the catch-rate null.
+  \item \textbf{Partial vision makes the prey reactive.} Unable to see the predator until it is close, the optimal prey sits still, conserves stamina, and bursts away on contact. This freeze-and-flee collapses the behavioural repertoire --- and is why prey ``don't evolve to move'' much.
+  \item \textbf{Effect sizes are small} (variance ratios $\approx0.08$--$0.12$). We can claim ``no \emph{detectable} difference,'' not ``no difference,'' and the morphology separation, while robust, is modest.
+  \item \textbf{One champion per replicate, and CMA-ES} is the least diversity-preserving of the major EA families; a regime the optimiser fails to explore can masquerade as an absent regime. Our MAP-Elites cross-check partially addresses this.
+\end{itemize}
+
+\paragraph{Future work} follows directly: give the prey a reason to move (wider or active vision, a foraging sub-goal); deepen the predator handicap to de-saturate capture; and adopt late-window champions and diversity-preserving search as defaults. Each targets a specific bottleneck the null localised to the \emph{environment} rather than the substrates.
+
+\section{Conclusion}
+Under competitive predator--prey co-evolution, three very different memory substrates converge on the same performance but diverge in evolved morphology and spacing behaviour, and the memory each carries is causally necessary to the policy that evolved. Equally, the study became a case study in co-evolutionary \emph{methodology}: much of our effort, and our clearest results, came from finding and correcting confounds --- a fitness cliff, a shared reservoir, and a biased champion selector --- each of which had quietly produced a wrong answer. As a pilot study the work is honest about its limits: the task does not strongly force the capability it probes. But it leaves a working, instrumented platform and a set of corrected protocols on which a sharper version of the question can be asked.
+
+\section{Reflections}
+\textit{(Each member writes their own ${\sim}80$-word paragraph independently.)}
+
+\paragraph{Sushant Krishnan (Hebbian network \& analysis).} I implemented the Hebbian controller's per-layer learning rule and ran the experiments and analysis. I'm proud that the lesion result was clean --- freezing plasticity collapsed performance, proving the evolved policy genuinely leaned on the memory. What I underestimated was how easily a co-evolutionary setup manufactures false findings: the stat-budget tweak felt like p-hacking, and our ``champions'' turned out to be near-random prey. I learned to distrust a tidy number until it survives a control, and I had hoped to see a Red Queen arms race we never found.
+
+\paragraph{Zijun Wang (Echo State Network).} I built the echo-state controller --- the fixed reservoir, the evolved readout, and the per-replicate reservoir seeding that made the comparison fair. The substrate worked: scrambling the reservoir collapsed performance, so the memory was genuinely used. My most useful lesson was a humbling one --- the single ESN-specific result, straighter escape paths, dissolved once we evaluated genuinely evolved prey. That ``signature'' had come from the reservoir's untuned dynamics, not from evolution, and it taught me to separate a substrate's intrinsic behaviour from what selection actually shaped.
+
+\paragraph{Aabhas Girish Janbanbhu (Visualiser, integration \& reporting).} I built the creature visualiser and evolution montage and led the reporting. The visualiser met its goal --- it made an abstract gene vector legible as a creature and was genuinely useful for explaining the work. Two things fell short: the PPO stretch goal was cut when we removed the Gymnasium wrapper, and the morphology view ended up illustrating convergence rather than the diversity we had hoped to show. I learned that scoping honestly, and reporting a null result plainly, is itself a contribution worth presenting.
+
+\paragraph{Zhenyu Luo (Evaluation \& analysis).} I owned the metrics pipeline --- the statistical tests, the cross-architecture tournament, and the trajectory analysis. I'm satisfied that we could make honest, effect-size-aware claims and report a clean null rather than overselling. The hard lesson was that a faithful analysis is only as trustworthy as its inputs: the pipeline correctly reported several ``findings'' that were really confounds --- a fitness cliff, a shared reservoir, biased champion selection. Rigour, I learned, has to reach back into the experimental design, not stop at the significance test.
+
+\paragraph{Xander Barber (Simulation \& infrastructure).} I built the arena physics, the morphological trait system, and the multiprocessing that ran a 200-generation evolution in about three minutes. The infrastructure held up and let everyone iterate quickly. But the environment is exactly where the science bottlenecked: partial vision made the prey reactive, the arena was small enough that the chase became hide-and-seek rather than pursuit--evasion, and we never found the configuration that yields a rich arms race. I learned that in embodied co-evolution, designing the world is the hard part.
+
+\printbibliography
+
+\end{document}
