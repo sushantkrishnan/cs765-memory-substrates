@@ -66,11 +66,11 @@ Our preliminary report proposed a two-condition study (Hebbian vs.\ ESN) wrapped
 \paragraph{Substrates.} Each maps 7 sensors to 2 motor outputs (turn, speed) --- a Braitenberg-vehicle coupling of senses to wheels (Figure~\ref{fig:wiring}).
 \begin{itemize}
   \item \textbf{MLP} --- a $7\to16\to2$ feedforward network. Output depends only on the current sensors.
-  \item \textbf{Hebbian} --- the same shape (10 hidden), but the input-layer weights \emph{change during the trial} by an evolved per-layer rule
+  \item \textbf{Hebbian} --- the same shape (10 hidden), but the input-layer weights \emph{change during the trial} by an evolved per-neuron rule
   \begin{equation}
     \Delta w = \eta \,\bigl(A\cdot\text{pre}\cdot\text{post} + B\cdot\text{pre} + C\cdot\text{post} + D\bigr).
   \end{equation}
-  Evolution sets $(A,B,C,D,\eta)$ per layer rather than per synapse, so it selects a \emph{learning strategy}, not a fixed wiring.
+  Evolution sets $(A,B,C,D,\eta)$ per hidden unit --- a middle ground between per-synapse (high-dimensional) and per-layer (too coarse) --- so it selects a \emph{learning strategy}, not a fixed wiring.
   \item \textbf{ESN} --- a fixed sparse random reservoir of 100 leaky neurons projects the input into a high-dimensional state; only the $100\to2$ readout and the reservoir's spectral radius (its dynamical regime) are evolved. The reservoir is \textbf{re-seeded per replicate} so each ESN evolves its readout against its own reservoir --- a fairness fix.
 \end{itemize}
 
@@ -81,7 +81,7 @@ Our preliminary report proposed a two-condition study (Hebbian vs.\ ESN) wrapped
   \label{fig:wiring}
 \end{figure}
 
-\paragraph{Sensors and task.} Each tick the controller reads \texttt{[distance, bearing (sin, cos), N/S wall, E/W wall, own speed, stamina]}. Under partial observability an occluded opponent saturates \texttt{distance} to $1.0$ and zeroes the bearing --- the gap memory must bridge. Fitness is \textbf{shaped and continuous}: a predator scores for capture (graded by how quickly) plus partial credit for closest approach; the prey mirrors this for escape and separation. Shaping replaced an earlier binary ``caught/not-caught'' fitness whose one-unit cliff, we found, manufactured spurious regime effects.
+\paragraph{Sensors and task.} Each tick the controller reads \texttt{[distance, bearing (sin, cos), N/S wall, E/W wall, own speed, stamina]}. Under partial observability an occluded opponent saturates \texttt{distance} to $1.0$ and zeroes the bearing --- the gap memory must bridge (Figure~\ref{fig:occlusion}). Fitness is \textbf{shaped and continuous}: a predator scores for capture (graded by how quickly) plus partial credit for closest approach; the prey mirrors this for escape and separation. Shaping replaced an earlier binary ``caught/not-caught'' fitness whose one-unit cliff, we found, manufactured spurious regime effects.
 
 \paragraph{Co-evolution.} Separate predator and prey populations evolve simultaneously; each is evaluated against a pool drawn from current opponents plus a hall-of-fame of past champions, which prevents the cycling pathology \parencite{rosin1997}. A paired-seed protocol gives replicate $k$ the same seed across all substrates, enabling paired statistical tests.
 
@@ -94,10 +94,17 @@ Our preliminary report proposed a two-condition study (Hebbian vs.\ ESN) wrapped
   \label{fig:montage}
 \end{figure}
 
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.72\linewidth]{occlusion_still.png}
+  \caption{The system in operation (partial observability, an evolved Hebbian chase). The prey has slipped \emph{behind cover}: the predator's line of sight to it (grey, dashed) is blocked by an obstacle, so the predator's \texttt{distance} sensor saturates and its bearing zeroes. The predator instead steers along the \emph{last bearing it saw} (dark arrow) --- the within-lifetime memory at work. Bridging exactly this occlusion gap is the one thing the task asks memory to do.}
+  \label{fig:occlusion}
+\end{figure}
+
 \section{Evaluation \& Results}
 
 \subsection{Evaluation against our plan}
-\textbf{Milestone~1} (pipeline verification --- fitness improves, visualiser renders genomes) was met early. \textbf{Milestone~2} (Hebbian and ESN, multiple replicates, with catch rate, time-to-catch, morphology, memory-utilisation, and a cross-architecture tournament, reported with effect-size-aware tests) was met \emph{and exceeded}: we ran four substrates at $n=20$, added causal lesions and multivariate PERMANOVA, and re-ran the entire pipeline under two champion-selection protocols (\S\ref{sec:confound}). The \textbf{PPO stretch goal} was cut with the Gymnasium wrapper; in its place we ran MAP-Elites \parencite{mouret2015} as a second optimiser to check results were not a CMA-ES artifact. All numbers below are partial-observability, $n=20$.
+\textbf{Milestone~1} (pipeline verification --- fitness improves, visualiser renders genomes) was met early. \textbf{Milestone~2} (Hebbian and ESN, multiple replicates, with catch rate, time-to-catch, morphology, memory-utilisation, and a cross-architecture tournament, reported with effect-size-aware tests) was met \emph{and exceeded}: we ran four substrates at $n=20$, added causal lesions and multivariate PERMANOVA, and re-ran the entire pipeline under two champion-selection protocols (\S\ref{sec:confound}). The \textbf{PPO stretch goal} was cut with the Gymnasium wrapper; in its place we implemented MAP-Elites \parencite{mouret2015} as a diversity-preserving second optimiser, leaving a full v4 sweep as future work. All numbers below are partial-observability, $n=20$.
 
 \subsection{Performance converges}
 Our first-pass analysis evaluated each run's \textbf{saved champion} --- the highest-fitness individual seen in any generation. On capture rate the substrates were statistically indistinguishable: ESN $0.85$, Hebbian $0.83$, MLP $0.87$ (every pairwise Mann--Whitney n.s.\ after Benjamini--Hochberg correction); the modulated-Hebbian variant was slightly higher at $0.93$. The memoryless MLP was no worse than the memory substrates (Figure~\ref{fig:catch}, light bars).
@@ -110,7 +117,7 @@ Our first-pass analysis evaluated each run's \textbf{saved champion} --- the hig
 \end{figure}
 
 \subsection{Memory is causally load-bearing}
-MLP parity could mean memory is simply unused. It is not. \textbf{Lesioning} memory mid-trial --- freezing the Hebbian weights, scrambling the ESN reservoir, while leaving the evolved weights in place --- collapsed capture rate from $0.83$ to $0.09$ (Hebbian) and $0.85$ to $0.03$ (ESN), down to the random-policy floor (Figure~\ref{fig:lesion}). A frozen Hebbian is, structurally, just an MLP with evolved weights --- and an MLP scores $0.87$ --- so the frozen network \emph{could} have scored $0.87$ and instead scored $0.09$. Evolution built these policies to \emph{depend on} the memory even though a memoryless solution existed. Memory is \emph{used} but not \emph{required} by the task.
+MLP parity could mean memory is simply unused. It is not. \textbf{Lesioning} memory mid-trial --- freezing the Hebbian weights, scrambling the ESN reservoir, while leaving the evolved weights in place --- collapsed capture rate from $0.83$ to $0.09$ (Hebbian) and $0.85$ to $0.03$ (ESN), down to the random-policy floor (Figure~\ref{fig:lesion}). A frozen Hebbian is structurally a static network of the same shape, and a static network of that shape --- the MLP --- scores $0.87$, so a memoryless policy is demonstrably attainable; the frozen Hebbian nonetheless collapses to $0.09$. Evolution built these policies to \emph{depend on} the memory even though a memoryless solution existed. Memory is \emph{used} but not \emph{required} by the task.
 
 \begin{figure}[t]
   \centering
@@ -121,7 +128,7 @@ MLP parity could mean memory is simply unused. It is not. \textbf{Lesioning} mem
 
 \subsection{A confound in champion selection --- and what correcting it revealed}
 \label{sec:confound}
-The ``saved champion'' is the argmax-fitness individual across all 200 generations, computed identically for predator and prey. In co-evolution \textbf{fitness is relative to the current opponent}, so this is unreliable: an individual scores highest against the \emph{weakest} opponents. This bites hard on the prey. Prey fitness peaks at the \emph{very start} of evolution, when predators are random and cannot catch anything (Figure~\ref{fig:fitgen}); across all 80 runs the saved prey ``champion'' came from \textbf{generation $\le 9$ (median generation 1)} --- essentially an unevolved genome. The headline $0.87$ capture rate was therefore an \emph{evolved predator hunting a near-random prey}, not ``best versus best.''
+The ``saved champion'' is the argmax-fitness individual across all 200 generations, computed identically for predator and prey. In co-evolution \textbf{fitness is relative to the current opponent}, so this is unreliable: an individual scores highest against the \emph{weakest} opponents. This bites hard on the prey. Prey fitness peaks at the \emph{very start} of evolution, when predators are random and cannot catch anything (Figure~\ref{fig:fitgen}); across all 80 runs the saved prey ``champion'' came from \textbf{generation $\le 9$ (median generation 1)} --- essentially an unevolved genome. The predator champion, by contrast, comes from a genuinely evolved generation (median ${\approx}75$), so the bias is asymmetric: the headline $0.87$ capture rate was an \emph{evolved predator hunting a near-random prey}, not ``best versus best.''
 
 \begin{figure}[t]
   \centering
@@ -135,12 +142,12 @@ We re-ran the entire pipeline with \textbf{late-window champions}: the best indi
 \begin{itemize}
   \item \textbf{Capture rate fell to $\sim$0.18} for every substrate (all pairwise n.s., $\text{BH}>0.93$). The genuine arms race is \textbf{prey-favoured} --- prey escape $\sim$80\% of the time --- and the performance convergence is, if anything, \emph{tighter} than before.
   \item \textbf{The lesion result held}: disabling memory dropped capture to the random floor.
-  \item \textbf{Prey morphology, null under saved champions} (PERMANOVA $p=0.77$), \textbf{now separates significantly by substrate} ($p=0.001$--$0.016$), robust across five definitions of ``late window.'' The gen-0 prey were near-identical random genomes with no morphology to separate; evolved prey carry substrate-dependent body plans. The confound had \emph{masked} the signal (Figure~\ref{fig:morph}).
+  \item \textbf{Prey morphology, null under saved champions} (PERMANOVA BH-adj $p=0.77$), \textbf{now separates significantly by substrate} (BH-adj $p=0.021$), and stays significant under alternative late-window definitions. The gen-0 prey were near-identical random genomes with no morphology to separate; evolved prey carry substrate-dependent body plans. The confound had \emph{masked} the signal (Figure~\ref{fig:morph}).
   \item A \textbf{behavioural PERMANOVA strengthened markedly} (pseudo-$F$ $2.5\to5.9$; BH $0.033\to0.003$), driven by spacing: Hebbian prey hold a larger mean separation ($\approx$195 units) than MLP prey ($\approx$143).
   \item Conversely, an \textbf{apparent kinematic result vanished.} Under saved champions, ESN prey moved in significantly straighter paths than Hebbian ($0.45$ vs.\ $0.25$, $\text{BH}=0.004$); under evolved prey the two are indistinguishable ($0.196$ vs.\ $0.187$, $\text{BH}=0.58$; Figure~\ref{fig:kin}). The ``straighter ESN'' was an artifact of near-random reservoir dynamics, not evolved evasion. We report it as a corrected non-result.
 \end{itemize}
 
-We robustness-checked the morphology claim across five late-window definitions: prey separation is significant at \emph{every} window, but the \emph{predator}-morphology signal was significant only at the exact final generation and not at neighbouring windows --- so we do \textbf{not} claim predator-morphology divergence.
+We robustness-checked the morphology claim across several late-window definitions: prey separation is significant at \emph{every} window, but the \emph{predator}-morphology signal was significant only at the exact final generation and not at neighbouring windows --- so we do \textbf{not} claim predator-morphology divergence.
 
 \begin{table}[t]
   \centering
@@ -152,7 +159,7 @@ We robustness-checked the morphology claim across five late-window definitions: 
     \textbf{Metric} & \textbf{Saved champion} & \textbf{Late-window champion} \\
     \midrule
     Capture rate (ESN / Heb / MLP)      & 0.85 / 0.83 / 0.87        & 0.18 / 0.19 / 0.19 \\
-    Prey morphology (PERMANOVA $p$)     & 0.77 \,(null)             & 0.001--0.016 \,(sig., robust) \\
+    Prey morphology (PERMANOVA BH $p$)  & 0.77 \,(null)             & 0.021 \,(sig.) \\
     Behaviour PERMANOVA (BH $p$)        & 0.033                     & 0.003 \\
     ESN vs.\ Hebbian straightness (BH)  & 0.004 \,(sig.)            & 0.58 \,(n.s.) \\
     Hebbian lesion (intact $\to$ off)   & $0.83 \to 0.09$           & $0.19 \to 0.01$ \\
@@ -175,7 +182,7 @@ We robustness-checked the morphology claim across five late-window definitions: 
 \end{figure}
 
 \subsection{Convergent performance, divergent form}
-Two further checks were stable across both protocols. A mid-trial \textbf{opponent-identity swap} barely changed performance ($\Delta\approx0$), so the memory bridges \emph{occlusion} rather than modelling a specific opponent. A \textbf{body-vs-controller} ablation showed the controller carries most of the policy under saved champions, though body and controller mattered about \emph{equally} once prey were evolved --- consistent with morphology now carrying real signal. Finally, the \textbf{modulated-Hebbian} variant decomposed cleanly: freezing its plasticity barely hurt, but forcing its gate fully open collapsed it --- it evolved to use plasticity \emph{sparingly}, the opposite of plain Hebbian, which depends on plasticity entirely.
+Two further checks were stable across both protocols. A mid-trial \textbf{opponent-identity swap} barely changed performance ($|\Delta|\le0.05$ in both protocols), so the memory bridges \emph{occlusion} rather than modelling a specific opponent. A \textbf{body-vs-controller} ablation showed the controller carries most of the policy under saved champions; once prey were evolved the body's relative contribution rose markedly (for Hebbian the two became comparable) --- consistent with morphology now carrying real signal. Finally, the \textbf{modulated-Hebbian} variant decomposed cleanly: freezing its plasticity barely hurt, but forcing its gate fully open collapsed it --- it evolved to use plasticity \emph{sparingly}, the opposite of plain Hebbian, which depends on plasticity entirely.
 
 \textbf{Corrected synthesis:} distinct memory substrates reach the same (prey-favoured) performance, but get there with significantly different bodies and spacing behaviour, and the memory they carry is causally load-bearing.
 
@@ -187,8 +194,9 @@ Two further checks were stable across both protocols. A mid-trial \textbf{oppone
 \begin{itemize}
   \item \textbf{The task under-tests the \emph{kind} of memory.} It only requires bridging brief occlusions, which plasticity, a reservoir, or even the body's own momentum can all do --- so there is little pressure to separate the substrates, consistent with the catch-rate null.
   \item \textbf{Partial vision makes the prey reactive.} Unable to see the predator until it is close, the optimal prey sits still, conserves stamina, and bursts away on contact. This freeze-and-flee collapses the behavioural repertoire --- and is why prey ``don't evolve to move'' much.
-  \item \textbf{Effect sizes are small} (variance ratios $\approx0.08$--$0.12$). We can claim ``no \emph{detectable} difference,'' not ``no difference,'' and the morphology separation, while robust, is modest.
-  \item \textbf{One champion per replicate, and CMA-ES} is the least diversity-preserving of the major EA families; a regime the optimiser fails to explore can masquerade as an absent regime. Our MAP-Elites cross-check partially addresses this.
+  \item \textbf{Neither protocol is a balanced contest.} Capture saturates predator-side under saved champions ($0.87$) and prey-side under late-window ($0.18$); a pilot recalibration deepening the predator speed handicap ($0.9\!\to\!0.85$, $n=5$) did not recentre it (capture $0.76$--$0.91$), so the off-centre balance looks structural --- arena geometry and the freeze-and-flee prey optimum --- not a single tunable.
+  \item \textbf{Effect sizes are small} (morphology variance ratios $\approx0.03$--$0.08$). We can claim ``no \emph{detectable} difference,'' not ``no difference,'' and the morphology separation, while significant, is modest.
+  \item \textbf{One champion per replicate, and CMA-ES} is the least diversity-preserving of the major EA families; a regime the optimiser fails to explore can masquerade as an absent regime. We implemented MAP-Elites as a diversity-preserving cross-check, but running it at scale is future work.
 \end{itemize}
 
 \paragraph{Future work} follows directly: give the prey a reason to move (wider or active vision, a foraging sub-goal); deepen the predator handicap to de-saturate capture; and adopt late-window champions and diversity-preserving search as defaults. Each targets a specific bottleneck the null localised to the \emph{environment} rather than the substrates.
