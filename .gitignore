@@ -9,6 +9,9 @@ events.out.tfevents*
 *.gif
 *.html
 *.zip
+# ...but DO commit the curated demo GIFs embedded in the README:
+!media/
+!media/*.gif
 
 # ── Python ──
 __pycache__/

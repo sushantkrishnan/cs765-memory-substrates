@@ -13,6 +13,20 @@ morphological niches and behavioural repertoires? The MLP baseline plus a
 partial-observability mode let us decompose the answer into "does memory
 matter?" and "does the *kind* of memory matter?".
 
+## Demo — the system in action
+
+Representative evolved chases under **partial observability**: the predator (red)
+pursues the prey (green), which can break line-of-sight behind obstacles and force
+the predator to rely on memory to re-acquire it. One champion chase per controller:
+
+| Hebbian | ESN | MLP (control) | Modulated-Hebbian |
+|:---:|:---:|:---:|:---:|
+| <img src="media/chase_hebbian.gif" width="200"/> | <img src="media/chase_esn.gif" width="200"/> | <img src="media/chase_mlp.gif" width="200"/> | <img src="media/chase_mod_hebbian.gif" width="200"/> |
+
+*Short single-trial loops rendered by `make_chase_gif.py` / `make_highlights.py`. The
+full highlight sets (escapes, captures, "drama" reels) and all `results_*/` data are
+regenerated from the sweep commands below — they are not committed, to keep the repo small.*
+
 This is **v4** — a fork of v3 that addresses methodological confounds the
 v3 audit surfaced. The complete change list is in `v4_changes.md`. Headline
 differences from v3:
